@@ -1,0 +1,29 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="./app.webmanifest"><link rel="apple-touch-icon" href="./icon.png"><title>SCOM</title>
+<style>body{background:#fff5fa;color:#44182c;font:17px/1.5 system-ui;margin:12vh auto;padding:20px;max-width:430px}input,button{box-sizing:border-box;font:inherit;width:100%;padding:12px;border:1px solid #ecb4cc;border-radius:12px;margin:6px 0}button{background:#912452;color:white}h1{margin-bottom:0}</style></head>
+<body><h1>SCOM</h1><p id="msg">Kartei wird geöffnet …</p><div hidden id="setup"><p>Öffne diese Seite in Safari. Über Teilen → Zum Home-Bildschirm kannst du sie als App starten. Wähle die Datei danach direkt in der App.</p><label for="pick">SCOM-Mobil.html auswählen</label><input id="pick" type="file"><small>Nur eigene Kartendateien verwenden. Die Datei bleibt in diesem Browser.</small></div>
+<script>
+const setup=document.getElementById('setup'),pick=document.getElementById('pick'),msg=document.getElementById('msg');
+const boot='serviceWorker'in navigator?navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).catch(()=>null):Promise.resolve();
+function promptFile(t){msg.textContent=t;setup.hidden=false}
+async function launch(html){
+await Promise.race([boot,new Promise(r=>setTimeout(r,3000))]);
+document.open();document.write(html);document.close()
+}
+const req=indexedDB.open('scom-mobile-files',1);
+req.onupgradeneeded=()=>req.result.createObjectStore('files');
+req.onerror=()=>promptFile('Speicher nicht verfügbar. Öffne Safari ohne privaten Modus.');
+req.onsuccess=()=>{
+const db=req.result;
+pick.onchange=async()=>{
+const f=pick.files[0];if(!f)return;
+try{
+const html=await f.text();
+if(!html.includes('id="deck-data"')||!html.includes('id="source-assets"'))return promptFile('Bitte wähle deine SCOM-Mobil.html aus.');
+const tx=db.transaction('files','readwrite');tx.oncomplete=()=>launch(html);tx.onabort=()=>promptFile('Nicht genug Speicherplatz.');
+tx.objectStore('files').put(html,'app')
+}catch(e){promptFile('Datei konnte nicht geladen werden.')}
+};
+const get=db.transaction('files').objectStore('files').get('app');
+get.onsuccess=()=>get.result&&!location.search.includes('import')?launch(get.result):promptFile('Einmalig die Kartendatei aus „Dateien“ öffnen.');
+};
+</script></body></html>
